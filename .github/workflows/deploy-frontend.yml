@@ -35,8 +35,10 @@ jobs:
           # Leave the API_URL repository variable empty to run the site in demo mode.
           VITE_API_URL: ${{ vars.API_URL }}
           VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+      - name: Copy build to a path without spaces
+        run: cp -r build "$GITHUB_WORKSPACE/site" && touch "$GITHUB_WORKSPACE/site/.nojekyll"
       - name: Publish to gh-pages branch
         uses: JamesIves/github-pages-deploy-action@v4
         with:
-          folder: GoEvent frontend/build
+          folder: site
           branch: gh-pages
