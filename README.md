@@ -1,37 +1,173 @@
+<div align="center">
+
 # GoEvent
 
-Event venue booking platform. Customers browse venues, build a package (event
-type, foods, services) and book dates; organizers list venues and manage
-bookings; admins manage users and everything else.
+**Find a venue, build your event package and book it online.**
 
-**Live site:** https://kmmehedihassan.github.io/GoEvent/
+An event venue booking platform with three roles: customers who book events,
+organizers who list venues, and admins who manage the platform.
 
-| Part | Tech | Folder |
-| --- | --- | --- |
-| Frontend | React 18, Vite, React Router | `GoEvent frontend/` |
-| Backend | Spring Boot 3.3, JPA, BCrypt | `GoEvent backend/` |
-| Database | H2 (local), PostgreSQL / MySQL (hosted) | – |
+🌐 **Live demo:** https://kmmehedihassan.github.io/GoEvent/
 
-## Features
+![React](https://img.shields.io/badge/React-18-61dafb?logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-5-646cff?logo=vite&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6db33f?logo=springboot&logoColor=white)
+![Java](https://img.shields.io/badge/Java-17-orange?logo=openjdk&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-ready-336791?logo=postgresql&logoColor=white)
 
-- Register / login (customer or organizer), hashed passwords
-- Browse and search venues by name and location
-- Organizers: add, edit and delete venues with events, foods (per guest) and services
-- Book a venue: live price calculation, date-conflict check per venue, confirmation dialog
-- Booking history with status filters; cancel pending bookings
-- Organizers/admins: see bookings for their venues, mark completed or cancel
-- Admin: user list with stats, delete accounts (and their venues/bookings)
-- Notifications derived from booking status
-- Profile with editable details and picture upload
-- Responsive layout (phone, tablet, desktop)
+![GoEvent landing page](docs/screenshots/01-landing.jpg)
 
-Demo accounts (created automatically on an empty database):
+</div>
+
+## Contents
+
+- [Try it](#try-it)
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
+- [API overview](#api-overview)
+- [Run locally](#run-locally)
+- [Free hosting](#free-hosting)
+
+## Try it
+
+Open the [live demo](https://kmmehedihassan.github.io/GoEvent/), click **Login** and pick a demo account:
 
 | Role | Username | Password |
 | --- | --- | --- |
 | Customer | `user` | `user123` |
 | Organizer | `organizer` | `organizer123` |
-| Admin | `admin` | `admin123` (set `ADMIN_PASSWORD` in production) |
+| Admin | `admin` | `admin123` (demo mode only) |
+
+> Without a connected backend the site runs in **demo mode**: a built-in mock API keeps
+> all data in your browser, so you can try every feature safely.
+
+## Features
+
+### 👤 Customers
+- Register and log in (passwords are hashed with BCrypt)
+- Browse and search venues by name or location
+- Build a booking: location → venue → event type, dates, guests, foods and services
+- **Live price calculation**: food is priced per guest, services and events have a fixed price
+- Review the booking in a confirmation dialog before placing it
+- **No double bookings**: dates already taken at a venue are rejected
+- Booking history with *Pending / Completed / Cancelled* filters; cancel pending bookings
+- Notifications for confirmations, cancellations and upcoming events
+- Profile page with editable details and profile picture upload
+
+### 🏛️ Organizers
+- Add, edit and delete venues
+- Manage each venue's event types, foods and services with prices
+- See all bookings for their venues, including the customer
+- Mark bookings as completed or cancel them
+- Notifications for new booking requests
+
+### 🛡️ Admins
+- User list with counts per role, search and role filter
+- Delete users (their venues and bookings are cleaned up too)
+- See and manage every venue and every booking
+
+### ✨ General
+- Responsive design for phone, tablet and desktop
+- Clear feedback: toast messages, confirmation dialogs, loading and empty states
+- Runs in demo mode with no server, or against the Spring Boot API with a real database
+
+## Screenshots
+
+### Login & registration
+![Login](docs/screenshots/02-login.jpg)
+
+### Browse venues
+![Browse venues](docs/screenshots/03-browse-venues.jpg)
+
+### Book a venue with live pricing
+![Book a venue](docs/screenshots/04-book-venue.jpg)
+
+### Confirm the booking
+![Booking review](docs/screenshots/05-booking-review.jpg)
+
+### Booking history
+![Booking history](docs/screenshots/06-booking-history.jpg)
+
+### Organizer: manage venues
+![Manage venues](docs/screenshots/10-manage-venues.jpg)
+
+### Organizer: add a venue with events, foods and services
+![Add venue](docs/screenshots/09-add-venue.jpg)
+
+### Organizer: bookings for my venues
+![Organizer bookings](docs/screenshots/07-organizer-bookings.jpg)
+
+### Booking details with complete / cancel actions
+![Booking details](docs/screenshots/08-booking-details.jpg)
+
+### Notifications
+![Notifications](docs/screenshots/11-notifications.jpg)
+
+### Admin: users
+![Admin users](docs/screenshots/12-admin-users.jpg)
+
+### Profile
+![Profile](docs/screenshots/13-profile.jpg)
+
+### Mobile
+![Mobile views](docs/screenshots/14-mobile.jpg)
+
+## Tech stack
+
+| Part | Technology |
+| --- | --- |
+| Frontend | React 18, Vite, React Router, Axios, Radix UI Dialog, React Icons |
+| Backend | Spring Boot 3.3, Spring Data JPA, Bean Validation, BCrypt |
+| Database | H2 (local, zero setup), PostgreSQL (e.g. Neon) or MySQL |
+| Hosting | GitHub Pages (website), Render (API), Neon (database) |
+| CI | GitHub Actions: website deploy, backend tests |
+
+## Project structure
+
+```
+GoEvent/
+├── GoEvent frontend/          React app
+│   └── src/
+│       ├── api/               API client, endpoints, demo backend
+│       ├── components/        Navbar, Footer, AuthModal, dialogs, booking list
+│       ├── context/           Auth and toast state
+│       ├── pages/             Landing, About, Contact, 404
+│       │   └── dashboard/     Venues, booking, history, users, profile ...
+│       └── styles.css         Design system and responsive layout
+├── GoEvent backend/           Spring Boot API
+│   └── src/main/java/.../evently/
+│       ├── controller/        REST endpoints
+│       ├── services/          Business logic (bookings, pricing, users)
+│       ├── model/             JPA entities
+│       ├── repository/        Data access
+│       └── config/            CORS, password encoder, demo data seeder
+├── docs/screenshots/          Images used in this README
+└── render.yaml                One-click backend deploy on Render
+```
+
+## API overview
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| POST | `/api/users/register` | Create an account (`user` or `organizer`) |
+| POST | `/api/users/login` | Log in, returns the user |
+| GET | `/api/users/all` | List users |
+| DELETE | `/api/users/{id}` | Delete a user and their data |
+| GET | `/api/venues/all` | List venues with events and foods/services |
+| GET | `/api/venues/places` | Distinct locations |
+| GET | `/api/venues/all/{place}` | Venues in a location |
+| GET | `/api/venues/{id}` | One venue |
+| POST | `/api/venues/events` | Create a venue |
+| POST | `/api/venues/events/{id}` | Update a venue |
+| DELETE | `/api/venues/del/{id}` | Delete a venue |
+| POST | `/api/venues/bookings` | Place a booking (checks availability, calculates cost) |
+| GET | `/api/venues/bookings/user/{userId}` | Bookings of a customer |
+| GET | `/api/venues/bookings/venue/{venueId}` | Bookings of a venue |
+| PUT | `/api/venues/booking/{id}` | Change status (`pending`, `completed`, `cancelled`) |
+| GET / POST | `/api/personalInfo/{userId}` | Read / update profile |
+| GET / POST | `/api/personalInfo/{userId}/picture` | Download / upload profile picture |
 
 ## Run locally
 
