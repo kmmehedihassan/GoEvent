@@ -7,15 +7,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-
 public class EventDto {
-
     private int id;
-
     private String eventName;
-
     private int eventCost;
-
-
-
 }

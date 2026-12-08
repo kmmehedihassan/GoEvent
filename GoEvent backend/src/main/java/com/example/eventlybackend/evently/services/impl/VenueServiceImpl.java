@@ -1,433 +1,328 @@
 package com.example.eventlybackend.evently.services.impl;
 
+import com.example.eventlybackend.evently.exception.BadRequestException;
 import com.example.eventlybackend.evently.exception.ResourceNotFoundException;
 import com.example.eventlybackend.evently.model.*;
 import com.example.eventlybackend.evently.payloads.*;
 import com.example.eventlybackend.evently.repository.*;
 import com.example.eventlybackend.evently.services.VenueService;
-import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.format.DateTimeFormatter;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * Implementation of the VenueService interface that provides CRUD operations for venues.
- */
 @Service
+@Transactional
 public class VenueServiceImpl implements VenueService {
+
+    private static final Set<String> STATUSES = Set.of("pending", "completed", "cancelled");
 
     @Autowired
     private VenueRepo venueRepo;
-
     @Autowired
     private UserRepo userRepo;
-
     @Autowired
     private EventRepo eventRepo;
-
     @Autowired
     private FoodorServiceRepo foodorServiceRepo;
-
     @Autowired
     private BookingRepo bookingRepo;
 
-    @Autowired
-    private ModelMapper modelMapper;
+    // ------------------------------------------------------------------ venues
 
-    /**
-     * Creates a new venue with the provided venue request.
-     *
-     * @param venueRequest The venue request containing the venue details
-     * @return The created venue as VenueDto
-     */
     @Override
-    public VenueDto createVenue(VenueRequest venueRequest) {
-        // Convert event and foodorService DTOs to objects
-        List<EventDto> eventDtoList = venueRequest.getEventDtoList();
-        List<Event> events = eventDtoList.stream()
-                .map(eventDto -> this.modelMapper.map(eventDto, Event.class))
-                .collect(Collectors.toList());
+    public VenueDto createVenue(VenueRequest request) {
+        validateVenueRequest(request);
+        User user = this.userRepo.findById(request.getUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", request.getUserId()));
 
-        List<FoodorServiceDto> foodorServiceDtos = venueRequest.getFoodorServicesList();
-        List<FoodorService> foodorServices = foodorServiceDtos.stream()
-                .map(foodorServiceDto -> this.modelMapper.map(foodorServiceDto, FoodorService.class))
-                .collect(Collectors.toList());
-
-        // Convert venue DTO to object
-        VenueDtoSave venueDto = venueRequest.getVenueDto();
-        Venue venue = this.modelMapper.map(venueDto, Venue.class);
-
-        // Find and set the user for the venue
-        int uid = venueRequest.getUserId();
-        User user = this.userRepo.findById(uid)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "id", uid));
+        Venue venue = new Venue();
+        applyVenueFields(venue, request.getVenueDto());
         venue.setUser(user);
 
-        // Save the venue
-        Venue savedVenue = this.venueRepo.save(venue);
-
-        // Set the venue for events and foodorServices, and save them
-        for (Event event : events) {
-            event.setVenue(savedVenue);
-            this.eventRepo.save(event);
+        for (EventDto dto : request.getEventDtoList()) {
+            Event event = new Event(dto.getEventName().trim(), Math.max(0, dto.getEventCost()), venue);
+            venue.getEvents().add(event);
         }
-
-        for (FoodorService foodorService : foodorServices) {
-            foodorService.setVenue(savedVenue);
-            this.foodorServiceRepo.save(foodorService);
+        for (FoodorServiceDto dto : request.getFoodorServicesList()) {
+            FoodorService food = new FoodorService(dto.getServiceName().trim(), Math.max(0, dto.getServiceCost()), venue);
+            food.setWhat(normalizeType(dto.getWhat()));
+            venue.getFoods().add(food);
         }
-
-        return this.modelMapper.map(savedVenue, VenueDto.class);
+        return toDto(this.venueRepo.save(venue));
     }
 
-    /**
-     * Retrieves a venue by its ID.
-     *
-     * @param vid The ID of the venue
-     * @return The retrieved venue as VenueDto
-     * @throws ResourceNotFoundException If the venue is not found
-     */
     @Override
-    public VenueDto getVenueById(Integer vid) {
-        Venue venue = this.venueRepo.findById(vid)
-                .orElseThrow(() -> new ResourceNotFoundException("Venue", "Id", vid));
-        return this.modelMapper.map(venue, VenueDto.class);
+    public VenueDto updateVenue(VenueRequest request, long vid) {
+        validateVenueRequest(request);
+        Venue venue = findVenue(vid);
+        applyVenueFields(venue, request.getVenueDto());
+
+        // ---- events: update existing, add new, remove the ones that were deleted
+        Map<Integer, Event> existingEvents = venue.getEvents().stream()
+                .collect(Collectors.toMap(Event::getId, e -> e));
+        Set<Integer> keptEvents = new HashSet<>();
+        for (EventDto dto : request.getEventDtoList()) {
+            Event event = dto.getId() > 0 ? existingEvents.get(dto.getId()) : null;
+            if (event == null) {
+                event = new Event();
+                event.setVenue(venue);
+                venue.getEvents().add(event);
+            } else {
+                keptEvents.add(event.getId());
+            }
+            event.setEventName(dto.getEventName().trim());
+            event.setEventCost(Math.max(0, dto.getEventCost()));
+        }
+        venue.getEvents().removeIf(e -> e.getId() > 0 && !keptEvents.contains(e.getId())
+                && !this.bookingRepo.existsByEvent_Id(e.getId()));
+
+        // ---- foods & services
+        Map<Integer, FoodorService> existingFoods = venue.getFoods().stream()
+                .collect(Collectors.toMap(FoodorService::getId, f -> f));
+        Set<Integer> keptFoods = new HashSet<>();
+        for (FoodorServiceDto dto : request.getFoodorServicesList()) {
+            FoodorService food = dto.getId() > 0 ? existingFoods.get(dto.getId()) : null;
+            if (food == null) {
+                food = new FoodorService();
+                food.setVenue(venue);
+                venue.getFoods().add(food);
+            } else {
+                keptFoods.add(food.getId());
+            }
+            food.setServiceName(dto.getServiceName().trim());
+            food.setServiceCost(Math.max(0, dto.getServiceCost()));
+            food.setWhat(normalizeType(dto.getWhat()));
+        }
+        venue.getFoods().removeIf(f -> f.getId() > 0 && !keptFoods.contains(f.getId())
+                && !this.bookingRepo.existsByFood_Id(f.getId()));
+
+        return toDto(this.venueRepo.save(venue));
     }
 
-    /**
-     * Retrieves all venues.
-     *
-     * @return A list of all venues as VenueDto
-     */
     @Override
+    @Transactional(readOnly = true)
+    public VenueDto getVenueById(long vid) {
+        return toDto(findVenue(vid));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<VenueDto> getAllVenues() {
-        List<Venue> venues = this.venueRepo.findAll();
-        List<VenueDto> venueDtos = venues.stream()
-                .map(venue -> this.modelMapper.map(venue, VenueDto.class))
-                .collect(Collectors.toList());
-        return venueDtos;
+        return this.venueRepo.findAllByOrderByIdAsc().stream().map(this::toDto).collect(Collectors.toList());
     }
 
-    /**
-     * Retrieves venues by their name.
-     *
-     * @param venueName The name of the venue
-     * @return A list of venues with the specified name as VenueDto
-     */
     @Override
-    public List<VenueDto> getVenueByName(String venueName) {
-        List<Venue> venues = this.venueRepo.findByPlace(venueName);
-        List<VenueDto> venueDtos = venues.stream()
-                .map(venue -> this.modelMapper.map(venue, VenueDto.class))
-                .collect(Collectors.toList());
-        return venueDtos;
+    @Transactional(readOnly = true)
+    public List<VenueDto> getVenuesByPlace(String place) {
+        return this.venueRepo.findByPlaceIgnoreCaseOrderByVenueNameAsc(place).stream()
+                .map(this::toDto).collect(Collectors.toList());
     }
 
-    /**
-     * Retrieves venues by the username of the associated user.
-     *
-     * @param username The username of the associated user
-     * @return A list of venues associated with the specified username as VenueDto
-     */
     @Override
+    @Transactional(readOnly = true)
     public List<VenueDto> getVenuesByUsername(String username) {
-        User user = this.userRepo.findUserByName(username);
-        List<Venue> venues = this.venueRepo.findByUser(user);
-        if (user == null) {
-            return Collections.emptyList();
-        } else {
-            List<VenueDto> venueDtos = new ArrayList<>();
-            for (Venue venue : venues) {
-                venueDtos.add(this.modelMapper.map(venue, VenueDto.class));
-            }
-            return venueDtos;
-        }
+        return this.userRepo.findByNameIgnoreCase(username)
+                .map(user -> this.venueRepo.findByUser(user).stream().map(this::toDto).collect(Collectors.toList()))
+                .orElse(Collections.emptyList());
     }
 
-    /**
-     * Deletes a venue by its ID.
-     *
-     * @param vid The ID of the venue to delete
-     */
     @Override
-    @Transactional
-    public void deleteVenue(int vid) {
-        Venue venue = this.venueRepo.findById(vid).orElse(null);
-        List<Event> events = venue.getEvents();
-        List<FoodorService> foodorServices = venue.getFoods();
-
-        // Delete bookings related to the venue
-        this.bookingRepo.deleteBookingByVenue(venue);
-
-        // Delete events related to the venue
-        if (events != null) {
-            for (Event event : events) {
-                this.eventRepo.delete(event);
-            }
-        }
-
-        // Delete foodorServices related to the venue
-        if (foodorServices != null) {
-            for (FoodorService foodorService : foodorServices) {
-                this.foodorServiceRepo.delete(foodorService);
-            }
-        }
-
-        // Delete the venue itself
-        if (venue != null) {
-            this.venueRepo.delete(venue);
-        }
-    }
-
-    /**
-     * Retrieves all unique places from the venues.
-     *
-     * @return A list of all unique places
-     */
-    @Override
+    @Transactional(readOnly = true)
     public List<String> getAllPlaces() {
         return this.venueRepo.findDistinctPlaces();
     }
 
-    /**
-     * Checks if a booking can be made based on the provided booking request.
-     *
-     * @param bookingRequest The booking request
-     * @return true if the booking can be made, false otherwise
-     */
     @Override
-    public Boolean BookingCheck(BookingRequest bookingRequest) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        int cnt1 = this.bookingRepo.getPreviousBookingsCount(bookingRequest.getStartDate().format(formatter));
-        int cnt2 = this.bookingRepo.getBetweenBookingsCount(
-                bookingRequest.getStartDate().format(formatter),
-                bookingRequest.getEndDate().format(formatter));
-        int cnt3 = this.bookingRepo.getFutureBookingsCount(bookingRequest.getEndDate().format(formatter));
-
-        if ((cnt1 + cnt2 + cnt3) > 0) {
-            return false;
-        } else {
-            return true;
-        }
+    public void deleteVenue(long vid) {
+        Venue venue = findVenue(vid);
+        this.bookingRepo.deleteAll(this.bookingRepo.findByVenue(venue));
+        this.bookingRepo.flush();
+        this.venueRepo.delete(venue);
     }
 
-    /**
-     * Creates a new booking with the provided booking request.
-     *
-     * @param bookingRequest The booking request containing the booking details
-     * @return The created booking
-     * @throws ResourceNotFoundException If the associated user, venue, or event is not found
-     */
+    // ---------------------------------------------------------------- bookings
+
     @Override
-    public Booking createBooking(BookingRequest bookingRequest) {
-        User user = this.userRepo.findById(bookingRequest.getUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found", "Id", bookingRequest.getUserId()));
-        Venue venue = this.venueRepo.findById(bookingRequest.getVenueId())
-                .orElseThrow(() -> new ResourceNotFoundException("Venue not found", "Id", bookingRequest.getVenueId()));
-        Event event = this.eventRepo.findById(bookingRequest.getEventId())
-                .orElseThrow(() -> new ResourceNotFoundException("Event not found", "Id", bookingRequest.getEventId()));
+    @Transactional(readOnly = true)
+    public boolean isVenueAvailable(BookingRequest request) {
+        if (request.getStartDate() == null || request.getEndDate() == null) {
+            throw new BadRequestException("Please select a start and an end date");
+        }
+        return this.bookingRepo.countOverlapping((long) request.getVenueId(),
+                request.getStartDate(), request.getEndDate()) == 0;
+    }
 
-        List<FoodorService> foods = new ArrayList<>();
-        Set<FoodorService> newFoods = new HashSet<>();
-
-        for (Integer id : bookingRequest.getServiceIds()) {
-            FoodorService foodorService = this.foodorServiceRepo.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Food not found", "Id", id));
-            foods.add(foodorService);
-            newFoods.add(foodorService);
+    @Override
+    public Booking createBooking(BookingRequest request) {
+        User user = this.userRepo.findById(request.getUserId())
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", request.getUserId()));
+        Venue venue = findVenue(request.getVenueId());
+        Event event = this.eventRepo.findById(request.getEventId())
+                .orElseThrow(() -> new ResourceNotFoundException("Event", "id", request.getEventId()));
+        if (event.getVenue() == null || !Objects.equals(event.getVenue().getId(), venue.getId())) {
+            throw new BadRequestException("The selected event is not offered by this venue");
+        }
+        if (request.getGuests() <= 0) {
+            throw new BadRequestException("Number of guests must be at least 1");
+        }
+        LocalDate start = request.getStartDate();
+        LocalDate end = request.getEndDate();
+        if (start == null || end == null) {
+            throw new BadRequestException("Please select a start and an end date");
+        }
+        if (end.isBefore(start)) {
+            throw new BadRequestException("End date must be on or after the start date");
+        }
+        if (start.isBefore(LocalDate.now())) {
+            throw new BadRequestException("You cannot book a date in the past");
         }
 
-        for (Integer id : bookingRequest.getFoodIds()) {
-            FoodorService foodorService = this.foodorServiceRepo.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("Food not found", "Id", id));
-            foods.add(foodorService);
-            newFoods.add(foodorService);
+        Set<FoodorService> items = new HashSet<>();
+        int foodCost = 0;
+        int serviceCost = 0;
+        List<Integer> ids = new ArrayList<>(request.getFoodIds());
+        ids.addAll(request.getServiceIds());
+        for (Integer id : ids) {
+            FoodorService item = this.foodorServiceRepo.findById(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Food/Service", "id", id));
+            if (!Objects.equals(item.getVenue().getId(), venue.getId()) || !items.add(item)) {
+                continue;
+            }
+            if ("service".equals(item.getWhat())) {
+                serviceCost += item.getServiceCost();
+            } else {
+                foodCost += item.getServiceCost();
+            }
         }
+        foodCost *= request.getGuests();
 
         Booking booking = new Booking();
-        booking.setPlace(bookingRequest.getPlace());
-        booking.setGuests(bookingRequest.getGuests());
-        booking.setEventCost(bookingRequest.getEventCost());
-        booking.setFoodCost(bookingRequest.getFoodCost());
-        booking.setServiceCost(bookingRequest.getServiceCost());
-        booking.setTotalCost(bookingRequest.getTotalCost());
-        booking.setStartDate(bookingRequest.getStartDate());
-        booking.setEndDate(bookingRequest.getEndDate());
+        booking.setPlace(venue.getPlace());
+        booking.setGuests(request.getGuests());
+        booking.setEventCost(event.getEventCost());
+        booking.setFoodCost(foodCost);
+        booking.setServiceCost(serviceCost);
+        booking.setTotalCost(event.getEventCost() + foodCost + serviceCost);
+        booking.setStartDate(start);
+        booking.setEndDate(end);
+        booking.setCreatedAt(LocalDate.now());
         booking.setUser(user);
         booking.setVenue(venue);
         booking.setEvent(event);
-        booking.setStatus(bookingRequest.getStatus());
-        booking.setFood(newFoods);
-
-        Booking savedBooking = this.bookingRepo.save(booking);
-        return savedBooking;
+        booking.setStatus("pending");
+        booking.setFood(items);
+        return this.bookingRepo.save(booking);
     }
 
-    /**
-     * Retrieves bookings associated with the user ID.
-     *
-     * @param uid The user ID
-     * @return A list of bookings associated with the specified user ID
-     */
     @Override
-    public List<Booking> getBookingByUser(int uid) {
+    public Booking updateBookingStatus(String status, long bookingId) {
+        Booking booking = getBookingById(bookingId);
+        if (status == null || !STATUSES.contains(status)) {
+            throw new BadRequestException("Unknown booking status: " + status);
+        }
+        booking.setStatus(status);
+        return this.bookingRepo.save(booking);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Booking> getBookingsByUser(int uid) {
         User user = this.userRepo.findById(uid)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found", "Id", uid));
-        return this.bookingRepo.findByUser(user);
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", uid));
+        return this.bookingRepo.findByUserOrderByStartDateDesc(user);
     }
 
-    /**
-     * Retrieves a booking by its ID.
-     *
-     * @param bid The ID of the booking
-     * @return The booking with the specified ID
-     * @throws ResourceNotFoundException If the booking is not found
-     */
     @Override
-    public Booking getBookingById(int bid) {
+    @Transactional(readOnly = true)
+    public List<Booking> getBookingsByUserName(String username) {
+        return this.userRepo.findByNameIgnoreCase(username)
+                .map(this.bookingRepo::findByUserOrderByStartDateDesc)
+                .orElse(Collections.emptyList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Booking> getBookingsByVenueId(long vid) {
+        return this.bookingRepo.findByVenueOrderByStartDateDesc(findVenue(vid));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Booking getBookingById(long bid) {
         return this.bookingRepo.findById(bid)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found", "Id", bid));
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", "id", bid));
     }
 
-    /**
-     * Deletes a booking by its ID.
-     *
-     * @param bid The ID of the booking to delete
-     */
     @Override
-    public void deleteBookingById(int bid) {
-        this.bookingRepo.deleteById(bid);
+    public void deleteBookingById(long bid) {
+        this.bookingRepo.delete(getBookingById(bid));
     }
 
-    /**
-     * Retrieves bookings associated with the username of the user.
-     *
-     * @param username The username of the user
-     * @return A list of bookings associated with the specified username
-     */
-    @Override
-    public List<Booking> getBookingByUserName(String username) {
-        User user = this.userRepo.findUserByName(username);
-        List<Booking> bookings = this.bookingRepo.findByUser(user);
-        return bookings;
+    // ----------------------------------------------------------------- helpers
+
+    private Venue findVenue(long vid) {
+        return this.venueRepo.findById(vid)
+                .orElseThrow(() -> new ResourceNotFoundException("Venue", "id", vid));
     }
 
-    /**
-     * Retrieves bookings associated with the venue ID.
-     *
-     * @param vid The venue ID
-     * @return A list of bookings associated with the specified venue ID
-     */
-    @Override
-    public List<Booking> getBookingByVenueId(int vid) {
-
-        Venue venue=this.venueRepo.findById(vid).orElseThrow(() -> new ResourceNotFoundException("Venue not found","Id",vid));
-//        System.out.println(user.getName());
-
-        List<Booking> bookings=this.bookingRepo.findByVenue(venue);
-
-        return bookings;
+    private static String normalizeType(String what) {
+        return "service".equalsIgnoreCase(what) ? "service" : "food";
     }
 
-    /**
-     * Updates a venue in the system based on the provided venue request and venue ID.
-     *
-     * @param venueRequest The venue request containing the updated venue information.
-     * @param vid          The ID of the venue to be updated.
-     * @return The updated VenueDto object representing the updated venue.
-     */
-    @Override
-    public VenueDto updateVenue(VenueRequest venueRequest, int vid) {
-        // Retrieve the existing venue from the repository
-        Venue venue = this.venueRepo.findById(vid).orElse(null);
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
 
-        // Map the EventDto objects from the venue request to Event objects
-        List<EventDto> eventDtoList = venueRequest.getEventDtoList();
-        List<Event> newEvents = eventDtoList.stream()
-                .map(eventDto -> this.modelMapper.map(eventDto, Event.class))
-                .collect(Collectors.toList());
+    private static void applyVenueFields(Venue venue, VenueDtoSave dto) {
+        venue.setVenueName(dto.getVenueName().trim());
+        venue.setPlace(dto.getPlace().trim());
+        venue.setContact(dto.getContact().trim());
+    }
 
-        // Map the FoodorServiceDto objects from the venue request to FoodorService objects
-        List<FoodorServiceDto> foodorServiceDtos = venueRequest.getFoodorServicesList();
-        List<FoodorService> newFoodorServices = foodorServiceDtos.stream()
-                .map(foodorServiceDto -> this.modelMapper.map(foodorServiceDto, FoodorService.class))
-                .collect(Collectors.toList());
-
-        // Map the VenueDtoSave object from the venue request to a new Venue object
-        VenueDtoSave venueDto = venueRequest.getVenueDto();
-        Venue newVenue = this.modelMapper.map(venueDto, Venue.class);
-
-        // Update the existing venue with the new venue details
-        venue.setVenueName(newVenue.getVenueName());
-        venue.setPlace(newVenue.getPlace());
-        venue.setContact(newVenue.getContact());
-
-        // Save the updated venue in the repository
-        Venue savedVenue = this.venueRepo.save(venue);
-
-        // Update or create new events associated with the venue
-        for (Event event : newEvents) {
-            Event prevEvent = this.eventRepo.findById(event.getId()).orElse(null);
-            if (prevEvent != null) {
-                prevEvent.setEventName(event.getEventName());
-                prevEvent.setEventCost(event.getEventCost());
-            } else {
-                prevEvent = new Event();
-                prevEvent.setEventName(event.getEventName());
-                prevEvent.setEventCost(event.getEventCost());
-                prevEvent.setVenue(venue);
-            }
-            this.eventRepo.save(prevEvent);
+    private static void validateVenueRequest(VenueRequest request) {
+        VenueDtoSave dto = request.getVenueDto();
+        if (dto == null || isBlank(dto.getVenueName()) || isBlank(dto.getPlace()) || isBlank(dto.getContact())) {
+            throw new BadRequestException("Venue name, place and contact are required");
         }
-
-        // Update or create new food or service items associated with the venue
-        for (FoodorService foodorService : newFoodorServices) {
-            FoodorService prevFood = this.foodorServiceRepo.findById(foodorService.getId()).orElse(null);
-            if (prevFood != null) {
-                prevFood.setServiceName(foodorService.getServiceName());
-                prevFood.setServiceCost(foodorService.getServiceCost());
-                prevFood.setWhat(foodorService.getWhat());
-            } else {
-                prevFood = new FoodorService();
-                prevFood.setServiceName(foodorService.getServiceName());
-                prevFood.setServiceCost(foodorService.getServiceCost());
-                prevFood.setWhat(foodorService.getWhat());
-                prevFood.setVenue(venue);
-            }
-            this.foodorServiceRepo.save(prevFood);
+        if (request.getEventDtoList() == null) request.setEventDtoList(new ArrayList<>());
+        if (request.getFoodorServicesList() == null) request.setFoodorServicesList(new ArrayList<>());
+        for (EventDto e : request.getEventDtoList()) {
+            if (isBlank(e.getEventName())) throw new BadRequestException("Every event needs a name");
         }
-
-        // Map the updated venue to a VenueDto object
-        return this.modelMapper.map(savedVenue, VenueDto.class);
+        for (FoodorServiceDto f : request.getFoodorServicesList()) {
+            if (isBlank(f.getServiceName())) throw new BadRequestException("Every food/service needs a name");
+        }
     }
 
-    /**
-     * Updates a booking in the system based on the provided booking request and booking ID.
-     *
-     * @param bookingRequest The booking request containing the updated booking information.
-     * @param bookId         The ID of the booking to be updated.
-     * @return The updated Booking object representing the updated booking.
-     * @throws ResourceNotFoundException if the booking with the specified ID is not found.
-     */
-    @Override
-    public Booking updateBooking(BookingRequest bookingRequest, int bookId) throws ResourceNotFoundException {
-        // Retrieve the existing booking from the repository or throw an exception if not found
-        Booking booking = this.bookingRepo.findById(bookId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found", "Id", bookId));
-
-        // Update the booking status with the new status from the booking request
-        booking.setStatus(bookingRequest.getStatus());
-
-        // Save the updated booking in the repository
-        Booking updatedBooking = this.bookingRepo.save(booking);
-
-        return updatedBooking;
+    private VenueDto toDto(Venue venue) {
+        VenueDto dto = new VenueDto();
+        dto.setId(venue.getId().intValue());
+        dto.setVenueName(venue.getVenueName());
+        dto.setPlace(venue.getPlace());
+        dto.setContact(venue.getContact());
+        if (venue.getUser() != null) {
+            dto.setUserId(venue.getUser().getId());
+            dto.setOwnerName(venue.getUser().getName());
+        }
+        dto.setEvents(venue.getEvents().stream().map(e -> {
+            EventDto ed = new EventDto();
+            ed.setId(e.getId());
+            ed.setEventName(e.getEventName());
+            ed.setEventCost(e.getEventCost());
+            return ed;
+        }).collect(Collectors.toList()));
+        dto.setFoods(venue.getFoods().stream().map(f -> {
+            FoodorServiceDto fd = new FoodorServiceDto();
+            fd.setId(f.getId());
+            fd.setServiceName(f.getServiceName());
+            fd.setServiceCost(f.getServiceCost());
+            fd.setWhat(f.getWhat());
+            return fd;
+        }).collect(Collectors.toList()));
+        return dto;
     }
-
-
-
 }

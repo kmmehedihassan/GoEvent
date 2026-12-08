@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * The Event class represents an event that can be hosted at a venue.
+ * A type of event (wedding, birthday, concert ...) that a venue can host, with its base price.
  */
 @Entity
 @Table(name = "events")
@@ -17,7 +17,7 @@ import lombok.Setter;
 public class Event {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
 
     private String eventName;
@@ -28,14 +28,6 @@ public class Event {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "venue_id", nullable = false)
     private Venue venue;
-
-    /**
-     * Constructs an Event object with the specified name, price, and venue.
-     *
-     * @param name  the name of the event
-     * @param price the cost of the event
-     * @param venue the venue where the event will be hosted
-     */
 
     public Event(String name, int price, Venue venue) {
         this.eventName = name;

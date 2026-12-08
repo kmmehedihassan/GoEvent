@@ -6,11 +6,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.util.Set;
-
-
 /**
- * The FoodorService class represents a food or service offered at a venue.
+ * A food item (priced per guest) or a service (flat price) offered at a venue.
+ * {@code what} is either "food" or "service".
  */
 @Entity
 @Table(name = "foods")
@@ -20,7 +18,7 @@ import java.util.Set;
 public class FoodorService {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
 
     private String serviceName;
@@ -35,19 +33,9 @@ public class FoodorService {
     @JoinColumn(name = "venue_id", nullable = false)
     private Venue venue;
 
-    /**
-     * Constructs a FoodorService object with the specified name, price, and venue.
-     *
-     * @param name  the name of the food or service
-     * @param price the cost of the food or service
-     * @param venue the venue where the food or service is offered
-     */
-//    @ManyToMany
-//    private Set<Booking> bookings;
     public FoodorService(String name, int price, Venue venue) {
         this.serviceName = name;
         this.serviceCost = price;
         this.venue = venue;
     }
 }
-

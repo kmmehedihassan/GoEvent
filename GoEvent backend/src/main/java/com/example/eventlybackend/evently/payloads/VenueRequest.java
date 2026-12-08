@@ -4,18 +4,18 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The VenueRequest class represents the request object for creating a new venue.
+ * Payload to create/update a venue together with its events and foods/services.
  */
 @Getter
 @Setter
 @NoArgsConstructor
 public class VenueRequest {
-
     private int userId;
     private VenueDtoSave venueDto;
-    private List<EventDto> eventDtoList;
-    private List<FoodorServiceDto> foodorServicesList;
+    private List<EventDto> eventDtoList = new ArrayList<>();
+    private List<FoodorServiceDto> foodorServicesList = new ArrayList<>();
 }

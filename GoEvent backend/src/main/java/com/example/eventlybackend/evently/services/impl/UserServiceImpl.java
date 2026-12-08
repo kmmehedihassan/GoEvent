@@ -1,182 +1,173 @@
 package com.example.eventlybackend.evently.services.impl;
 
+import com.example.eventlybackend.evently.exception.BadRequestException;
 import com.example.eventlybackend.evently.exception.ResourceNotFoundException;
-import com.example.eventlybackend.evently.model.Booking;
-import com.example.eventlybackend.evently.payloads.BookingDto;
-import com.example.eventlybackend.evently.payloads.LoginDto;
-import com.example.eventlybackend.evently.repository.BookingRepo;
-import com.example.eventlybackend.evently.services.UserService;
 import com.example.eventlybackend.evently.model.User;
-import org.modelmapper.ModelMapper;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
+import com.example.eventlybackend.evently.model.Venue;
+import com.example.eventlybackend.evently.payloads.LoginDto;
 import com.example.eventlybackend.evently.payloads.UserDto;
+import com.example.eventlybackend.evently.repository.BookingRepo;
+import com.example.eventlybackend.evently.repository.PersonalInfoRepo;
 import com.example.eventlybackend.evently.repository.UserRepo;
+import com.example.eventlybackend.evently.repository.VenueRepo;
+import com.example.eventlybackend.evently.services.UserService;
+import com.example.eventlybackend.evently.services.VenueService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * Service implementation for managing users.
- */
 @Service
+@Transactional
 public class UserServiceImpl implements UserService {
+
+    /** Roles a visitor may pick when registering. Admins are created by the server only. */
+    private static final Set<String> PUBLIC_ROLES = Set.of("user", "organizer");
+    private static final Set<String> ALL_ROLES = Set.of("user", "organizer", "admin");
 
     @Autowired
     private UserRepo userRepo;
-
     @Autowired
     private BookingRepo bookingRepo;
-
     @Autowired
-    private ModelMapper modelMapper;
+    private VenueRepo venueRepo;
+    @Autowired
+    private PersonalInfoRepo personalInfoRepo;
+    @Autowired
+    private VenueService venueService;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
-    /**
-     * Creates a new user with the provided user information.
-     *
-     * @param userDto The DTO containing the user information
-     * @return The created user DTO
-     */
     @Override
     public UserDto createUser(UserDto userDto) {
-        User user = this.dtoToUser(userDto);
-        User savedUser = this.userRepo.save(user);
-        return this.userToDto(savedUser);
+        if (this.userRepo.existsByNameIgnoreCase(userDto.getName().trim())) {
+            throw new BadRequestException("Username already exists");
+        }
+        if (userDto.getPassword() == null || userDto.getPassword().length() < 6) {
+            throw new BadRequestException("Password must be at least 6 characters");
+        }
+        User user = new User();
+        user.setName(userDto.getName().trim());
+        user.setEmail(userDto.getEmail());
+        user.setPassword(this.passwordEncoder.encode(userDto.getPassword()));
+        user.setRole(checkRole(userDto.getRole(), ALL_ROLES));
+        return toDto(this.userRepo.save(user));
     }
 
-    /**
-     * Updates the user with the provided user information.
-     *
-     * @param userDto The DTO containing the updated user information
-     * @param userId  The ID of the user to update
-     * @return The updated user DTO
-     * @throws ResourceNotFoundException If the user with the given ID is not found
-     */
     @Override
     public UserDto updateUser(UserDto userDto, Integer userId) {
-        User user = this.userRepo.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", " Id ", userId));
-
-        user.setName(userDto.getName());
+        User user = findUser(userId);
+        String newName = userDto.getName().trim();
+        if (!newName.equalsIgnoreCase(user.getName()) && this.userRepo.existsByNameIgnoreCase(newName)) {
+            throw new BadRequestException("Username already exists");
+        }
+        user.setName(newName);
         user.setEmail(userDto.getEmail());
-        user.setPassword(userDto.getPassword());
-        user.setRole(userDto.getRole());
-
-        User updatedUser = this.userRepo.save(user);
-        UserDto userDto1 = this.userToDto(updatedUser);
-        return userDto1;
+        if (userDto.getPassword() != null && !userDto.getPassword().isBlank()) {
+            user.setPassword(this.passwordEncoder.encode(userDto.getPassword()));
+        }
+        user.setRole(checkRole(userDto.getRole(), ALL_ROLES));
+        return toDto(this.userRepo.save(user));
     }
 
-    /**
-     * Retrieves the user with the given user ID.
-     *
-     * @param userId The ID of the user
-     * @return The user DTO if found
-     * @throws ResourceNotFoundException If the user with the given ID is not found
-     */
     @Override
+    @Transactional(readOnly = true)
     public UserDto getUserById(Integer userId) {
-        User user = this.userRepo.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", " Id ", userId));
-
-        return this.userToDto(user);
+        return toDto(findUser(userId));
     }
 
-    /**
-     * Retrieves all users.
-     *
-     * @return The list of user DTOs
-     */
     @Override
+    @Transactional(readOnly = true)
     public List<UserDto> getAllUsers() {
-        List<User> users = this.userRepo.findAll();
-        List<UserDto> userDtos = users.stream().map(user -> this.userToDto(user)).collect(Collectors.toList());
-
-        return userDtos;
+        return this.userRepo.findAllByOrderByIdAsc().stream().map(this::toDto).collect(Collectors.toList());
     }
 
-    /**
-     * Deletes the user with the given user ID.
-     *
-     * @param userId The ID of the user to delete
-     * @throws ResourceNotFoundException If the user with the given ID is not found
-     */
     @Override
     public void deleteUser(Integer userId) {
-        User user = this.userRepo.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "Id", userId));
+        User user = findUser(userId);
+        // bookings made by the user
+        this.bookingRepo.deleteAll(this.bookingRepo.findByUser(user));
+        this.bookingRepo.flush();
+        // venues owned by the user (and their bookings, events, foods)
+        for (Venue venue : this.venueRepo.findByUser(user)) {
+            this.venueService.deleteVenue(venue.getId());
+        }
+        this.personalInfoRepo.findByUser(user).ifPresent(this.personalInfoRepo::delete);
         this.userRepo.delete(user);
     }
 
-    /**
-     * Registers a new user with the provided login information.
-     *
-     * @param userDto The DTO containing the login information
-     */
     @Override
-    public void registerUser(LoginDto userDto) {
-        User user=this.modelMapper.map(userDto, User.class);
-        this.userRepo.save(user);
+    public UserDto registerUser(LoginDto dto) {
+        String name = dto.getName() == null ? "" : dto.getName().trim();
+        if (name.length() < 3) {
+            throw new BadRequestException("Username must be at least 3 characters");
+        }
+        if (dto.getEmail() == null || !dto.getEmail().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw new BadRequestException("Please enter a valid email address");
+        }
+        if (dto.getPassword() == null || dto.getPassword().length() < 6) {
+            throw new BadRequestException("Password must be at least 6 characters");
+        }
+        if (this.userRepo.existsByNameIgnoreCase(name)) {
+            throw new BadRequestException("Username already exists");
+        }
+        User user = new User();
+        user.setName(name);
+        user.setEmail(dto.getEmail().trim());
+        user.setPassword(this.passwordEncoder.encode(dto.getPassword()));
+        user.setRole(checkRole(dto.getRole(), PUBLIC_ROLES));
+        return toDto(this.userRepo.save(user));
     }
 
-    /**
-     * Retrieves the user DTO with the given username.
-     *
-     * @param username The username of the user
-     * @return The user DTO if found, or null if not found
-     */
     @Override
+    @Transactional(readOnly = true)
     public UserDto getUserByUsername(String username) {
-        User user=this.userRepo.findUserByName(username);
-
-//        List<Booking> bookings=this.bookingRepo.findByUser(user);
-        if(user==null) return null;
-        else {
-            UserDto userDto =this.userToDto(user);
-
-            return userDto;
-        }
-
+        return this.userRepo.findByNameIgnoreCase(username).map(this::toDto).orElse(null);
     }
 
-    /**
-     * Retrieves the login DTO with the given username.
-     *
-     * @param username The username of the user
-     * @return The login DTO if found, or null if not found
-     */
     @Override
-    public LoginDto getUserByUsernameLogin(String username) {
-        User user=this.userRepo.findUserByName(username);
+    public UserDto authenticate(String username, String password) {
+        if (username == null || password == null) return null;
+        User user = this.userRepo.findByNameIgnoreCase(username.trim()).orElse(null);
+        if (user == null || user.getPassword() == null) return null;
 
-
-        if(user==null) return null;
-        else {
-            LoginDto userDto =this.modelMapper.map(user, LoginDto.class);
-
-            return userDto;
+        String stored = user.getPassword();
+        boolean hashed = stored.startsWith("$2a$") || stored.startsWith("$2b$") || stored.startsWith("$2y$");
+        if (hashed) {
+            return this.passwordEncoder.matches(password, stored) ? toDto(user) : null;
         }
-
+        // Legacy account saved with a plain-text password: check it and upgrade to a hash.
+        if (stored.equals(password)) {
+            user.setPassword(this.passwordEncoder.encode(password));
+            this.userRepo.save(user);
+            return toDto(user);
+        }
+        return null;
     }
 
-    /**
-     * Converts a UserDto object to a User object.
-     *
-     * @param userDto The UserDto object to convert
-     * @return The converted User object
-     */
-    public User dtoToUser(UserDto userDto) {
-        User user = this.modelMapper.map(userDto, User.class);
-        return user;
+    private User findUser(Integer userId) {
+        return this.userRepo.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
     }
-    /**
-     * Converts a User object to a UserDto object.
-     *
-     * @param user The User object to convert
-     * @return The converted UserDto object
-     */
-    public UserDto userToDto(User user) {
-        UserDto userDto = this.modelMapper.map(user, UserDto.class);
-        return userDto;
+
+    private static String checkRole(String role, Set<String> allowed) {
+        String r = role == null ? "" : role.trim().toLowerCase();
+        if (!allowed.contains(r)) {
+            throw new BadRequestException("Please select a valid role");
+        }
+        return r;
+    }
+
+    private UserDto toDto(User user) {
+        UserDto dto = new UserDto();
+        dto.setId(user.getId());
+        dto.setName(user.getName());
+        dto.setEmail(user.getEmail());
+        dto.setRole(user.getRole());
+        return dto;
     }
 }
