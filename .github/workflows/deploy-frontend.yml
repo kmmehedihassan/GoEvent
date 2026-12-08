@@ -1,0 +1,42 @@
+name: Deploy website (GitHub Pages)
+
+on:
+  push:
+    branches: [main, master, claude/nifty-allen-e800g1]
+    paths:
+      - "GoEvent frontend/**"
+      - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: GoEvent frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: GoEvent frontend/package-lock.json
+      - run: npm ci
+      - name: Build
+        run: npm run build
+        env:
+          # Leave the API_URL repository variable empty to run the site in demo mode.
+          VITE_API_URL: ${{ vars.API_URL }}
+          VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+      - name: Publish to gh-pages branch
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: GoEvent frontend/build
+          branch: gh-pages
