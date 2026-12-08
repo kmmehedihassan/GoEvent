@@ -2,7 +2,7 @@ name: Deploy website (GitHub Pages)
 
 on:
   push:
-    branches: [main, master, claude/nifty-allen-e800g1]
+    branches: [main]
     paths:
       - "GoEvent frontend/**"
       - ".github/workflows/deploy-frontend.yml"
