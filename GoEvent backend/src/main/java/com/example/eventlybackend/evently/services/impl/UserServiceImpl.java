@@ -52,7 +52,7 @@ public class UserServiceImpl implements UserService {
         }
         User user = new User();
         user.setName(userDto.getName().trim());
-        user.setEmail(userDto.getEmail());
+        user.setEmail(userDto.getEmail() == null ? null : userDto.getEmail().trim());
         user.setPassword(this.passwordEncoder.encode(userDto.getPassword()));
         user.setRole(checkRole(userDto.getRole(), ALL_ROLES));
         return toDto(this.userRepo.save(user));
@@ -66,7 +66,7 @@ public class UserServiceImpl implements UserService {
             throw new BadRequestException("Username already exists");
         }
         user.setName(newName);
-        user.setEmail(userDto.getEmail());
+        user.setEmail(userDto.getEmail() == null ? null : userDto.getEmail().trim());
         if (userDto.getPassword() != null && !userDto.getPassword().isBlank()) {
             user.setPassword(this.passwordEncoder.encode(userDto.getPassword()));
         }
