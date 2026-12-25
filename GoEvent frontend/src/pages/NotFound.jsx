@@ -1,7 +1,9 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { useDocumentTitle } from "../hooks";
 
 export default function NotFound() {
+  useDocumentTitle("Page not found");
   return (
     <section className="not-found container">
       <div className="not-found-code">404</div>

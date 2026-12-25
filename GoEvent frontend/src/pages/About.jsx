@@ -1,6 +1,7 @@
 import React from "react";
 import { images } from "../utils/images";
 import { MdOutlinePersonOutline, MdOutlineStorefront, MdOutlineAdminPanelSettings } from "react-icons/md";
+import { useDocumentTitle } from "../hooks";
 
 const roles = [
   {
@@ -31,6 +32,7 @@ const roles = [
 ];
 
 export default function About() {
+  useDocumentTitle("About");
   return (
     <>
       <section className="page-banner" style={{ backgroundImage: `url(${images.wedding})` }}>

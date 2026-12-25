@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { MdOutlinePlace, MdOutlineRestaurantMenu, MdOutlineEventAvailable, MdArrowForward } from "react-icons/md";
 import { useAuth } from "../context/AuthContext";
 import { heroImages, images } from "../utils/images";
+import { useDocumentTitle } from "../hooks";
 
 const features = [
   {
@@ -30,6 +31,7 @@ const occasions = [
 ];
 
 export default function Landing() {
+  useDocumentTitle();
   const { user, openAuth } = useAuth();
   const [slide, setSlide] = useState(0);
 

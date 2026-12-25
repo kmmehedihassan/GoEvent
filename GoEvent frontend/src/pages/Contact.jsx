@@ -3,11 +3,13 @@ import { FaGithub } from "react-icons/fa";
 import { MdOutlineEmail, MdOutlineChatBubbleOutline } from "react-icons/md";
 import { images } from "../utils/images";
 import { useToast } from "../context/ToastContext";
+import { useDocumentTitle } from "../hooks";
 
 const REPO = "https://github.com/kmmehedihassan/GoEvent";
 const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL || "").trim();
 
 export default function Contact() {
+  useDocumentTitle("Contact");
   const toast = useToast();
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
 

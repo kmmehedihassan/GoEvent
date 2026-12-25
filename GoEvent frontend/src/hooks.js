@@ -23,3 +23,10 @@ export function useAsync(loader, deps = []) {
 
   return { ...state, reload, setData: (data) => setState((s) => ({ ...s, data })) };
 }
+
+/** Sets the browser tab title, e.g. "About · GoEvent". */
+export function useDocumentTitle(title) {
+  useEffect(() => {
+    document.title = title ? `${title} · GoEvent` : "GoEvent - Book venues for every occasion";
+  }, [title]);
+}
