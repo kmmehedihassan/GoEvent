@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { MdAdd, MdOutlinePlace, MdOutlinePhone, MdSearch, MdDeleteOutline, MdEdit } from "react-icons/md";
+import { MdAdd, MdOutlinePlace, MdOutlinePhone, MdSearch, MdDeleteOutline, MdEdit, MdClose } from "react-icons/md";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { deleteVenue, getVenues } from "../../api/services";
@@ -145,6 +145,11 @@ export default function Venues() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {query && (
+            <button type="button" className="search-clear" onClick={() => setQuery("")} aria-label="Clear search">
+              <MdClose />
+            </button>
+          )}
         </div>
         <select className="input select" aria-label="Filter by location" value={place} onChange={(e) => setPlace(e.target.value)}>
           <option value="">All locations</option>
