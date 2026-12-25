@@ -37,8 +37,11 @@ export default function App() {
   return (
     <div className="app">
       <ScrollToTop />
+      <a href="#main" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>
+        Skip to content
+      </a>
       <Navbar />
-      <main className="app-main">
+      <main className="app-main" id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/about" element={<About />} />
