@@ -1691,6 +1691,25 @@ textarea.input {
   font-size: 1.05rem;
 }
 
+.result-count {
+  margin: -6px 0 18px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 500;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
 /* venues */
 .venue-grid {
   display: grid;

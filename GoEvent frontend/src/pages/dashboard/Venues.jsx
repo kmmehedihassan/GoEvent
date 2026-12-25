@@ -159,6 +159,22 @@ export default function Venues() {
         </select>
       </div>
 
+      {!loading && !error && (query.trim() || place) && (
+        <p className="result-count">
+          Showing {filtered.length} of {venues.length} venues ·{" "}
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setQuery("");
+              setPlace("");
+            }}
+          >
+            Reset filters
+          </button>
+        </p>
+      )}
+
       {loading && <Spinner label="Loading venues…" />}
       {error && <ErrorState message={error} onRetry={reload} />}
 
