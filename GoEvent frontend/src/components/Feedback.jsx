@@ -1,4 +1,5 @@
 import React from "react";
+import { useDocumentTitle } from "../hooks";
 
 export function Spinner({ label = "Loading…" }) {
   return (
@@ -44,6 +45,7 @@ export function RoleBadge({ role }) {
 }
 
 export function PageHeader({ title, subtitle, actions }) {
+  useDocumentTitle(title);
   return (
     <div className="page-header">
       <div>
