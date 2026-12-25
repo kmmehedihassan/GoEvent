@@ -1100,6 +1100,13 @@ textarea.input {
   gap: 12px;
 }
 
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
 .not-found-code {
   font-family: var(--font-logo);
   font-size: 7rem;

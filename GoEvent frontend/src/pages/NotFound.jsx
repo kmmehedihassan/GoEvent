@@ -9,9 +9,14 @@ export default function NotFound() {
       <div className="not-found-code">404</div>
       <h1>Page not found</h1>
       <p className="muted">The page you are looking for does not exist or has been moved.</p>
-      <Link to="/" className="btn btn-primary">
-        Back to home
-      </Link>
+      <div className="not-found-actions">
+        <Link to="/" className="btn btn-primary">
+          Back to home
+        </Link>
+        <Link to="/dashboard" className="btn btn-outline">
+          Go to dashboard
+        </Link>
+      </div>
     </section>
   );
 }
