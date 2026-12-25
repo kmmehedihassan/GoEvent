@@ -14,6 +14,8 @@ organizers who list venues, and admins who manage the platform.
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6db33f?logo=springboot&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-17-orange?logo=openjdk&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-ready-336791?logo=postgresql&logoColor=white)
+[![Deploy website](https://github.com/kmmehedihassan/GoEvent/actions/workflows/deploy-frontend.yml/badge.svg)](https://github.com/kmmehedihassan/GoEvent/actions/workflows/deploy-frontend.yml)
+[![Backend tests](https://github.com/kmmehedihassan/GoEvent/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/kmmehedihassan/GoEvent/actions/workflows/backend-ci.yml)
 
 ![GoEvent landing page](docs/screenshots/01-landing.jpg)
 
