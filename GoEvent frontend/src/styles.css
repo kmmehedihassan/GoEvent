@@ -340,6 +340,11 @@ button {
   color: var(--dark-2);
 }
 
+.field-hint {
+  color: #b26b00;
+  font-size: 0.82rem;
+}
+
 .field-error {
   font-size: 0.8rem;
   color: var(--danger);

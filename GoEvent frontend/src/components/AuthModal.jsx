@@ -10,7 +10,10 @@ import { DEMO_MODE, errorMessage } from "../api/client";
 
 function PasswordInput({ id, value, onChange, onBlur, placeholder, autoComplete, invalid }) {
   const [visible, setVisible] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const checkCaps = (e) => setCapsLock(e.getModifierState?.("CapsLock") || false);
   return (
+    <>
     <div className="input-with-icon">
       <input
         id={id}
@@ -19,7 +22,12 @@ function PasswordInput({ id, value, onChange, onBlur, placeholder, autoComplete,
         type={visible ? "text" : "password"}
         value={value}
         onChange={onChange}
-        onBlur={onBlur}
+        onBlur={(e) => {
+          setCapsLock(false);
+          onBlur?.(e);
+        }}
+        onKeyDown={checkCaps}
+        onKeyUp={checkCaps}
         placeholder={placeholder}
         autoComplete={autoComplete}
       />
@@ -32,6 +40,8 @@ function PasswordInput({ id, value, onChange, onBlur, placeholder, autoComplete,
         {visible ? <BsEyeSlash /> : <BsEye />}
       </button>
     </div>
+    {capsLock && <span className="field-hint">Caps Lock is on</span>}
+    </>
   );
 }
 
