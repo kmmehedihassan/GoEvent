@@ -14,33 +14,33 @@ function PasswordInput({ id, value, onChange, onBlur, placeholder, autoComplete,
   const checkCaps = (e) => setCapsLock(e.getModifierState?.("CapsLock") || false);
   return (
     <>
-    <div className="input-with-icon">
-      <input
-        id={id}
-        name={id}
-        className={`input ${invalid ? "invalid" : ""}`}
-        type={visible ? "text" : "password"}
-        value={value}
-        onChange={onChange}
-        onBlur={(e) => {
-          setCapsLock(false);
-          onBlur?.(e);
-        }}
-        onKeyDown={checkCaps}
-        onKeyUp={checkCaps}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-      />
-      <button
-        type="button"
-        className="input-icon"
-        onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? "Hide password" : "Show password"}
-      >
-        {visible ? <BsEyeSlash /> : <BsEye />}
-      </button>
-    </div>
-    {capsLock && <span className="field-hint">Caps Lock is on</span>}
+      <div className="input-with-icon">
+        <input
+          id={id}
+          name={id}
+          className={`input ${invalid ? "invalid" : ""}`}
+          type={visible ? "text" : "password"}
+          value={value}
+          onChange={onChange}
+          onBlur={(e) => {
+            setCapsLock(false);
+            onBlur?.(e);
+          }}
+          onKeyDown={checkCaps}
+          onKeyUp={checkCaps}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+        />
+        <button
+          type="button"
+          className="input-icon"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? "Hide password" : "Show password"}
+        >
+          {visible ? <BsEyeSlash /> : <BsEye />}
+        </button>
+      </div>
+      {capsLock && <span className="field-hint">Caps Lock is on</span>}
     </>
   );
 }
