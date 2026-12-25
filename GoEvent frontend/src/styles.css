@@ -2603,3 +2603,25 @@ textarea.input {
     transition: none !important;
   }
 }
+
+/* print: keep only the page content */
+@media print {
+  .navbar,
+  .footer,
+  .sidebar,
+  .skip-link,
+  .demo-banner,
+  .page-actions,
+  .toolbar {
+    display: none !important;
+  }
+
+  body,
+  .app-main {
+    background: #fff;
+  }
+
+  .dashboard {
+    display: block;
+  }
+}
