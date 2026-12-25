@@ -141,11 +141,12 @@ export default function Venues() {
           <input
             className="input"
             placeholder="Search by name or location"
+            aria-label="Search venues"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <select className="input select" value={place} onChange={(e) => setPlace(e.target.value)}>
+        <select className="input select" aria-label="Filter by location" value={place} onChange={(e) => setPlace(e.target.value)}>
           <option value="">All locations</option>
           {places.map((p) => (
             <option key={p}>{p}</option>
