@@ -2,6 +2,15 @@
   "name": "goevent-frontend",
   "version": "1.0.0",
   "private": true,
+  "description": "GoEvent web app - find, build and book event venues.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kmmehedihassan/GoEvent.git",
+    "directory": "GoEvent frontend"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "type": "module",
   "scripts": {
     "start": "vite",
